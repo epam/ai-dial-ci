@@ -13,56 +13,60 @@ on:
         default: false
       bypass-checks:
         type: boolean
-        default: false
         description: Do not fail pipeline if checks failed
+        default: false
       style-checks-enabled:
         type: boolean
-        default: true
         description: Enable style_checks
+        default: true
       style-checks-bypassed:
         type: boolean
-        default: false
         description: Do not fail pipeline if style_checks failed
+        default: false
       code-checks-enabled:
         type: boolean
-        default: true
         description: Enable code_checks
+        default: true
       code-checks-bypassed:
         type: boolean
-        default: false
         description: Do not fail pipeline if code_checks failed
+        default: false
       ort-enabled:
         type: boolean
-        default: true
         description: Enable ORT scanning
+        default: true
       ort-bypassed:
         type: boolean
-        default: false
         description: Do not fail pipeline if ORT scan failed
+        default: false
       ort-version:
         type: string
-        default: "92.5.0"
         description: ORT version to use
+        default: "92.5.0"
       ort-config-repository:
         type: string
-        default: ${{ vars.ORT_CONFIG_VCS_URL || 'https://github.com/epam/ai-dial-ort-config.git' }}
         description: ORT config repository to use
+        default: ${{ vars.ORT_CONFIG_VCS_URL || 'https://github.com/epam/ai-dial-ort-config.git' }}
       ort-config-revision:
         type: string
-        default: ${{ vars.ORT_CONFIG_VCS_REVISION || '92.5.0' }}
         description: ORT config revision to use
+        default: ${{ vars.ORT_CONFIG_VCS_REVISION || '92.5.0' }}
+      publish-enabled:
+        type: boolean
+        description: Enable Maven packages publish
+        default: false
       java-version:
         type: string
-        default: "17"
         description: Java version to use
+        default: "17"
       java-distribution:
         type: string
-        default: "temurin"
         description: Java distribution to use
+        default: "temurin"
       maximize-build-space:
         type: boolean
-        default: false
         description: Maximize build space by removing unwanted software
+        default: false
       runs-on:
         type: string
         description: Overrides jobs runs-on settings (json-encoded list)
@@ -79,22 +83,18 @@ on:
         type: string
         description: Regex pattern for release branches. Branch name must end with X.Y to extract release line
         default: '^release-[0-9]+\.[0-9]+$'
-      publish-enabled:
-        type: boolean
-        default: false
-        description: Enable Maven packages publish
       docker-build-enabled:
         type: boolean
-        default: true
         description: Enable Docker build
+        default: true
       platforms:
         type: string
         description: Docker build platforms (comma-separated). Each platform is built on its own native runner (supported - linux/amd64, linux/arm64)
         default: "linux/amd64"
       dockerfile-path:
         type: string
-        default: "Dockerfile"
         description: Path to the Dockerfile
+        default: "Dockerfile"
       context:
         type: string
         description: Docker build context path
@@ -123,24 +123,24 @@ on:
         default: false
       trivy-enabled:
         type: boolean
-        default: true
         description: Enable Trivy scanning
+        default: true
       trivy-bypassed:
         type: boolean
-        default: false
         description: Do not fail pipeline if Trivy failed
+        default: false
       trivy-severity:
         type: string
-        default: "CRITICAL,HIGH"
         description: Severities of vulnerabilities to fail the build
+        default: "CRITICAL,HIGH"
       trivy-severity-for-sarif:
         type: string
-        default: "CRITICAL,HIGH"
         description: Severities of vulnerabilities in SARIF report
+        default: "CRITICAL,HIGH"
       trivy-limit-severities-for-sarif:
         type: boolean
-        default: true
         description: By default SARIF format enforces output of all vulnerabilities regardless of configured severities. To override this behavior set this parameter to true and specify desired severities in the `trivy-severity-for-sarif` parameter
+        default: true
       trivy-vuln-type:
         type: string
         description: Type of vulnerabilities to scan
