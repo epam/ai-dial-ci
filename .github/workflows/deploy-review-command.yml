@@ -140,7 +140,7 @@ jobs:
           echo "All required values are present."
       - name: Deploy environment
         id: deploy
-        uses: digital-blueprint/gitlab-pipeline-trigger-action@9ce6377a88205c23d9978fd64b6fb0bef7320be4 # v1.4.3
+        uses: digital-blueprint/gitlab-pipeline-trigger-action@4b9a6f546e3321481b63d46be58c5c7b2312eeb8 # v1.4.5
         with:
           host: ${{ vars.DEPLOY_HOST }}
           trigger_token: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
