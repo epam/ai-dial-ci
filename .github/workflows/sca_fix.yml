@@ -252,8 +252,9 @@ jobs:
             25
       - name: Set up Gradle
         if: ${{ steps.stack.outputs.java == 'true' }}
-        uses: gradle/actions/setup-gradle@f29f5a9d7b09a7c6b29859002d29d24e1674c884 # v5.0.1
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
+          cache-provider: ${{ github.event.repository.private && 'basic' || 'enhanced' }} # Enhanced caching is proprietary (https://github.com/gradle/actions/blob/main/DISTRIBUTION.md), free for public repos only
           build-scan-publish: false
           add-job-summary: on-failure
       # One database state for the baseline and every rescan of the line (the scheduled scan restores one snapshot per run).
