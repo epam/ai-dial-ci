@@ -25,8 +25,7 @@
 #                                             Default: ["ai-dial*"]
 #   - Secrets:
 #     - ACTIONS_BOT_TOKEN:                    GitHub token with permissions to create/update comments
-#     - DEPLOY_HOST:                          GitLab instance hostname (e.g. gitlab.com)
-#     - E2E_ADMIN:                            A name of an application user with admin privileges
+#     - E2E_ADMIN:                           A name of an application user with admin privileges
 #     - E2E_OVERLAY_USERNAME:                 Name(s) of application user(s) for ai-dial-chat (overlay) tests
 #     - E2E_USERNAME:                         Name(s) of application user(s) for ai-dial-chat tests
 #     - E2E_PASSWORD:                         Password for the application users
