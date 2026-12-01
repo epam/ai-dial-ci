@@ -159,7 +159,7 @@ jobs:
           reports: ${{ steps.reports.outputs.list }}
           config: ${{ inputs.config }}
           output-dir: ${{ runner.temp }}/fix-plan
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-plan
           path: ${{ runner.temp }}/fix-plan/
@@ -343,7 +343,7 @@ jobs:
           token-kind: app
           token: ${{ steps.app-token.outputs.token }}
       # After the publish step, also when it failed: the result is what the summary job reads
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: fix-result-${{ matrix.line.slug }}
