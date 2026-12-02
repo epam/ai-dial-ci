@@ -79,7 +79,7 @@ jobs:
         if: ${{ inputs.java-version != '21' || inputs.java-distribution != 'temurin' }}
         run: |
           echo "::warning::The inputs java-version and java-distribution are deprecated and have no effect, the JDK is chosen per scanned ref from Temurin 11, 17, 21 and 25. Remove them from the calling workflow"
-      - uses: epam/ai-dial-sec-sca/actions/sca_resolve_targets@v0.10.0
+      - uses: epam/ai-dial-sec-sca/actions/sca_resolve_targets@v0.11.0
         id: targets
         with:
           repository: ${{ inputs.repository || github.repository }}
@@ -114,7 +114,7 @@ jobs:
       # engine owns the default mirrors, the inputs are passed on as they are
       - name: Download Trivy databases
         id: db
-        uses: epam/ai-dial-sec-sca/actions/sca_db@v0.10.0
+        uses: epam/ai-dial-sec-sca/actions/sca_db@v0.11.0
         with:
           cache-dir: ${{ runner.temp }}/trivy-cache
           trivy-version: ${{ inputs.trivy-version }}
@@ -205,7 +205,7 @@ jobs:
       - name: Generate Gradle lockfiles
         id: lockfiles
         if: ${{ steps.stack.outputs.java == 'true' }}
-        uses: epam/ai-dial-sec-sca/actions/generate_gradle_lockfiles@v0.10.0
+        uses: epam/ai-dial-sec-sca/actions/generate_gradle_lockfiles@v0.11.0
         with:
           gpr-username: ${{ github.actor }}
           gpr-password: ${{ secrets.GITHUB_TOKEN }}
@@ -243,7 +243,7 @@ jobs:
       - name: Run Trivy scanner
         id: scan
         if: ${{ !cancelled() }}
-        uses: epam/ai-dial-sec-sca/actions/sca_scan@v0.10.0
+        uses: epam/ai-dial-sec-sca/actions/sca_scan@v0.11.0
         with:
           targets-file: ${{ runner.temp }}/sca-targets/targets.json
           target-id: ${{ matrix.target.id }}
@@ -297,7 +297,7 @@ jobs:
           pattern: sca-part-trivy-*
           merge-multiple: true
           path: ${{ runner.temp }}/sca-parts
-      - uses: epam/ai-dial-sec-sca/actions/sca_query_osv@v0.10.0
+      - uses: epam/ai-dial-sec-sca/actions/sca_query_osv@v0.11.0
         with:
           targets-file: ${{ runner.temp }}/sca-parts/targets.json
           parts-dir: ${{ runner.temp }}/sca-parts
@@ -332,7 +332,7 @@ jobs:
           pattern: sca-part-*
           merge-multiple: true
           path: ${{ runner.temp }}/sca-parts
-      - uses: epam/ai-dial-sec-sca/actions/sca_merge_results@v0.10.0
+      - uses: epam/ai-dial-sec-sca/actions/sca_merge_results@v0.11.0
         id: merge
         with:
           targets-file: ${{ runner.temp }}/sca-parts/targets.json
