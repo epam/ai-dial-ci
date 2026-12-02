@@ -152,7 +152,7 @@ jobs:
       latest-stable-tag: ${{ steps.semantic_versioning.outputs.latest-stable-tag }}
       changelog-mode: ${{ steps.semantic_versioning.outputs.changelog-mode }}
     steps:
-      - uses: epam/ai-dial-ci/actions/semantic_versioning@6.0.0
+      - uses: epam/ai-dial-ci/actions/semantic_versioning@6.0.1
         id: semantic_versioning
         with:
           promote: ${{ inputs.promote }}
@@ -212,7 +212,7 @@ jobs:
       - test
       - docker
     steps:
-      - uses: epam/ai-dial-ci/actions/generate_release_notes@6.0.0
+      - uses: epam/ai-dial-ci/actions/generate_release_notes@6.0.1
         with:
           latest-tag: ${{ needs.calculate_version.outputs.latest-stable-tag }}
           use-merge-base: ${{ needs.calculate_version.outputs.changelog-mode == 'merge-base' }}
@@ -220,7 +220,7 @@ jobs:
         with:
           lfs: true
           token: ${{ secrets.ACTIONS_BOT_TOKEN }}
-      - uses: epam/ai-dial-ci/actions/publish_tag_release@6.0.0
+      - uses: epam/ai-dial-ci/actions/publish_tag_release@6.0.1
         if: ${{ startsWith(github.ref, 'refs/heads/release-') }}
         with:
           git-user-name: ${{ vars.ACTIONS_BOT_NAME || 'ai-dial-actions' }}

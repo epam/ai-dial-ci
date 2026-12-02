@@ -182,7 +182,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
-      - uses: epam/ai-dial-ci/actions/java_prepare@6.0.0
+      - uses: epam/ai-dial-ci/actions/java_prepare@6.0.1
         with:
           java-version: ${{ inputs.java-version }}
           java-distribution: ${{ inputs.java-distribution }}
@@ -202,7 +202,7 @@ jobs:
       latest-stable-tag: ${{ steps.semantic_versioning.outputs.latest-stable-tag }}
       changelog-mode: ${{ steps.semantic_versioning.outputs.changelog-mode }}
     steps:
-      - uses: epam/ai-dial-ci/actions/semantic_versioning@6.0.0
+      - uses: epam/ai-dial-ci/actions/semantic_versioning@6.0.1
         id: semantic_versioning
         with:
           promote: ${{ inputs.promote }}
@@ -276,7 +276,7 @@ jobs:
       - docker
     if: ${{ !cancelled() && !failure() }}
     steps:
-      - uses: epam/ai-dial-ci/actions/generate_release_notes@6.0.0
+      - uses: epam/ai-dial-ci/actions/generate_release_notes@6.0.1
         with:
           latest-tag: ${{ needs.calculate_version.outputs.latest-stable-tag }}
           use-merge-base: ${{ needs.calculate_version.outputs.changelog-mode == 'merge-base' }}
@@ -284,7 +284,7 @@ jobs:
         with:
           lfs: true
           token: ${{ secrets.ACTIONS_BOT_TOKEN }}
-      - uses: epam/ai-dial-ci/actions/java_prepare@6.0.0
+      - uses: epam/ai-dial-ci/actions/java_prepare@6.0.1
         with:
           java-version: ${{ inputs.java-version }}
           java-distribution: ${{ inputs.java-distribution }}
@@ -303,7 +303,7 @@ jobs:
         env:
           GPR_USERNAME: ${{ github.actor }}
           GPR_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-      - uses: epam/ai-dial-ci/actions/publish_tag_release@6.0.0
+      - uses: epam/ai-dial-ci/actions/publish_tag_release@6.0.1
         if: ${{ startsWith(github.ref, 'refs/heads/release-') }}
         with:
           git-user-name: ${{ vars.ACTIONS_BOT_NAME || 'ai-dial-actions' }}
