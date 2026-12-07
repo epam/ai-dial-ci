@@ -51,6 +51,7 @@
         - [SCA scheduled scan results](#sca-scheduled-scan-results)
       - [Dependabot](#dependabot)
         - [Dependabot Pull Requests Automation](#dependabot-pull-requests-automation)
+      - [Actions policy for `pull_request_target`](#actions-policy-for-pull_request_target)
       - [ORT](#ort)
         - [Control switches](#control-switches)
         - [Configuration](#configuration)
@@ -1583,6 +1584,51 @@ jobs:
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.ACTIONS_BOT_TOKEN }}
+```
+
+#### Actions policy for `pull_request_target`
+
+Since December 2, 2026 GitHub [blocks](https://blog.github.com/changelog/2026-12-02-github-actions-will-block-pull-request-target-by-default-in-affected-public-repo/) the `pull_request_target` event by default in public repositories, unless an applicable [Actions event policy](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution) explicitly allows it.
+
+Our verified workflows, e.g. [Validate PR title](#validate-pr-title) and [Dependabot Pull Requests Automation](#dependabot-pull-requests-automation) use this event, so a public repository that uses either needs the corresponding policy. Private and internal repositories are not affected.
+
+Create it in "Settings --> Actions --> Policies" (repository admin required), or with the REST API:
+
+```sh
+gh api -X POST \
+  -H "X-GitHub-Api-Version: 2026-03-10" \
+  repos/<owner>/<repo>/actions/policies \
+  --input policy.json
+```
+
+`policy.json`
+
+```json
+{
+  "name": "Allow pull_request_target for verified workflows",
+  "target": "actions",
+  "enforcement": "active",
+  "conditions": {
+    "workflow_path": {
+      "exclude": [],
+      "include": [
+        ".github/workflows/pr-title-check.yml",
+        ".github/workflows/dependabot-automation.yml"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "type": "restrict_action_events",
+      "parameters": {
+        "allowed_events": [
+          "pull_request_target"
+        ]
+      }
+    }
+  ],
+  "bypass_actors": []
+}
 ```
 
 #### ORT
