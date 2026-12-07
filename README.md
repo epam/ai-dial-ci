@@ -19,6 +19,7 @@
       - [Requirements](#requirements-1)
       - [PR Workflow](#pr-workflow-1)
       - [Release Workflow](#release-workflow-1)
+      - [Maven Central rate limits](#maven-central-rate-limits)
       - [Publishing a package (Maven)](#publishing-a-package-maven)
       - [Dependency Review](#dependency-review)
     - [Python (Poetry)](#python-poetry)
@@ -367,6 +368,32 @@ jobs:
 
 > [!tip]
 > Also check [Docker Hub](#docker-hub) section
+
+#### Maven Central rate limits
+
+Builds on shared GitHub-hosted runners randomly fail with `429 Too Many Requests` (or `403`) from `repo.maven.apache.org`, most often in cold jobs without a Gradle cache, e.g. the Docker image build
+
+Declare the [Maven Central mirror by Google](https://repo.maven.apache.org/maven2/.meta/repository-metadata.xml) **before** Maven Central and the Gradle Plugin Portal in the build files of your repository, so every Gradle run (including Docker build, ORT scan, etc) takes dependencies from it and goes to Maven Central only as fallback:
+
+```groovy
+// settings.gradle
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        gradlePluginPortal()
+    }
+}
+
+// build.gradle
+allprojects {
+    repositories {
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        mavenCentral()
+    }
+}
+```
+
+See the [guide](docs/MAVEN_CENTRAL_RATE_LIMITS.md) for details
 
 #### Publishing a package (Maven)
 
