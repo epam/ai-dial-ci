@@ -74,7 +74,7 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     steps:
       - name: Maximize build space
-        uses: nepalevov/maximize-build-space@046c48361370e2f3fa758bd2f10c6ce29109ef62 # v1.1.0
+        uses: nepalevov/maximize-build-space@1cee5c5ac2cae961d818c433f68a70345aa9381f # v1.2.0
         if: ${{ inputs.maximize-build-space }}
         with:
           remove-dotnet: "true"
@@ -120,7 +120,7 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     steps:
       - name: Maximize build space
-        uses: nepalevov/maximize-build-space@046c48361370e2f3fa758bd2f10c6ce29109ef62 # v1.1.0
+        uses: nepalevov/maximize-build-space@1cee5c5ac2cae961d818c433f68a70345aa9381f # v1.2.0
         if: ${{ inputs.maximize-build-space }}
         with:
           remove-dotnet: "true"
