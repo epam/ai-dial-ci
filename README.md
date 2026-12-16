@@ -1543,7 +1543,7 @@ updates:
 
 ##### Dependabot Pull Requests Automation
 
-Repository maintainers may want to automate approval/merging of Dependabot PRs to reduce manual effort. The example below will automatically approve all Dependabot PRs, and merge those that belong to `ai-dial-ci` group and are **not major** version updates.
+Repository maintainers may want to automate approval/merging of Dependabot PRs to reduce manual effort. The example below will automatically approve all Dependabot PRs, and merge those that belong to `ai-dial-ci` group and are **not major** version updates. Major version updates of the `ai-dial-ci` group are converted to draft PRs when opened or updated by Dependabot (public repositories only), so they require manual review (breaking changes may need consumer workflow changes) and an explicit "Ready for review" action before merging. Commits pushed by maintainers do not convert the PR back to draft.
 
 > [!warning]
 > The workflow requires [auto-merge](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-auto-merge-for-pull-requests-in-your-repository#managing-auto-merge) option in repository settings enabled
@@ -1566,15 +1566,26 @@ jobs:
     if: |
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.repository_owner == 'epam'
+    env:
+      PR_URL: ${{ github.event.pull_request.html_url }}
     steps:
       - name: Dependabot metadata
         id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Convert major version update PR to draft
+        if: |
+          !github.event.repository.private &&
+          github.event.sender.login == 'dependabot[bot]' &&
+          steps.metadata.outputs.update-type == 'version-update:semver-major'
+        run: |
+          gh pr ready --undo "$PR_URL" # convert to draft (public repositories only)
+          gh pr merge --disable-auto "$PR_URL" # auto-merge could have been enabled while the PR was minor/patch and then updated to major
+        env:
+          GH_TOKEN: ${{ secrets.ACTIONS_BOT_TOKEN }}
       - name: Approve PR
         if: steps.metadata.outputs.update-type != 'version-update:semver-major'
         run: gh pr review --approve "$PR_URL"
         env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.ACTIONS_BOT_TOKEN }}
       - name: Merge PR
         if: |
@@ -1582,7 +1593,6 @@ jobs:
           steps.metadata.outputs.update-type != 'version-update:semver-major'
         run: gh pr merge --auto --squash "$PR_URL"
         env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.ACTIONS_BOT_TOKEN }}
 ```
 
