@@ -49,6 +49,7 @@
       - [Trivy additional configuration](#trivy-additional-configuration)
       - [SCA scheduled scan](#sca-scheduled-scan)
         - [SCA scheduled scan results](#sca-scheduled-scan-results)
+      - [SCA backport](#sca-backport)
       - [Dependabot](#dependabot)
         - [Dependabot Pull Requests Automation](#dependabot-pull-requests-automation)
       - [Actions policy for `pull_request_target`](#actions-policy-for-pull_request_target)
@@ -1494,6 +1495,116 @@ scan:
 To find the results, open the repository's **Actions** tab, select the **SCA Scan** workflow and open a run. The run summary opens with two tables, one row per branch or tag: the unique vulnerabilities by severity and the vulnerable packages to update, each with how many have a fix. Below are the packages per version with the fixed versions, the dependency chain and where each was seen (source or image), collapsed. The `sca-report` artifact contains the same summary, `report.json` for tools and the raw scanner reports.
 
 A target status in the report can be `ok` (scanned), `failed` (not scanned, the reason is shown, the run fails) or `not_applicable` (nothing to scan, e.g. the image has no such tag). To retry failed targets, use "Re-run failed jobs".
+
+#### SCA backport
+
+`sca_backport.yml` carries security fixes from the development branch to the supported release lines. Once a day it looks at each supported release line (`X.Y`) and opens up to two draft pull requests per line: an image lane (base image and OS packages) and a dependency lane (dependency updates). Each pull request lists the CVE ids it closes. The repository CI gates the pull requests and the code owners merge them. The workflow writes only `sca-backport/**` branches and their pull requests, using a GitHub App token; the caller permissions are read-only. The logic lives in [ai-dial-sec-sca](https://github.com/epam/ai-dial-sec-sca).
+
+Prerequisites:
+
+- the daily [SCA scheduled scan](#sca-scheduled-scan) in the repository, whose `sca-report` artifact is the findings source;
+- the `dial-sca-fixer` GitHub App installed on the repository, with the organization variable `SCA_BACKPORT_APP_CLIENT_ID` and the organization secret `SCA_BACKPORT_APP_PRIVATE_KEY`;
+- if a ruleset covers all branches, an exemption for `sca-backport/**`.
+
+Add the workflow to the default branch and pick a cron time that differs from other repositories:
+
+`sca-backport.yml`
+
+```yml
+name: Security backport
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: "Comma list of release lines X.Y (narrows the window)"
+        default: ""
+      force:
+        description: "Act at once, skip the hash and schedule checks"
+        type: boolean
+        default: false
+      dry-run:
+        description: "Compute and verify, write nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  statuses: read
+  pull-requests: read
+  packages: read
+
+jobs:
+  backport:
+    uses: epam/ai-dial-ci/.github/workflows/sca_backport.yml@<version>
+    with:
+      lines: ${{ inputs.lines }}
+      force: ${{ inputs.force || false }}
+      dry-run: ${{ inputs.dry-run || false }}
+      app-slug: dial-sca-fixer
+      app-client-id: ${{ vars.SCA_BACKPORT_APP_CLIENT_ID }}
+    secrets:
+      app-private-key: ${{ secrets.SCA_BACKPORT_APP_PRIVATE_KEY }}
+      GPR_USERNAME: ${{ secrets.GPR_USERNAME }}
+      GPR_PASSWORD: ${{ secrets.GPR_PASSWORD }}
+      BASE_REGISTRY_USER: ${{ secrets.BASE_REGISTRY_USER }}
+      BASE_REGISTRY_PASSWORD: ${{ secrets.BASE_REGISTRY_PASSWORD }}
+```
+
+The policy lives in `.github/sca-backport.toml`. Start with `dry_run = true`: the run does everything except writing branches, pull requests and labels.
+
+`.github/sca-backport.toml`
+
+```toml
+# .github/sca-backport.toml: policy of the security backport (reviewed by CODEOWNERS)
+enabled = true      # false or absent: the repo is not touched
+dry_run = true      # first runs: everything except branch, PR and label writes
+schedule = "mon"    # weekday (UTC) of the routine run
+
+# allowed_registries = ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"]
+# base_registry = "registry.example.com"
+
+# [lines."1.2"]
+# eol = 2027-06-30
+# exclude = false
+# [lines."1.2".toolchain]
+# node = "20"
+```
+
+Make the policy and the caller workflow owned by the team, so that nobody changes them without review:
+
+`CODEOWNERS`
+
+```text
+/.github/sca-backport.toml  @OWNER_TEAM
+/.github/workflows/sca-backport.yml  @OWNER_TEAM
+```
+
+Inputs and secrets of `sca_backport.yml`:
+
+| Name | Kind | Default | Description |
+|------|------|---------|-------------|
+| `lines` | input | the policy window | Comma list of `X.Y`; a subset of the window, never an extension |
+| `force` | input | `false` | On-demand run: act at once, skip the hash and schedule checks |
+| `dry-run` | input | `false` | Can only force a dry run on; `dry_run` in the policy is the other source |
+| `dev-branch` | input | `development` | Branch the picks come from |
+| `scan-workflow` | input | `sca-scan.yml` | Workflow file of the daily scan whose artifact is the findings source |
+| `scan-artifact` | input | `sca-report` | Artifact name (`report.json`, schema 4) |
+| `scan-max-age-hours` | input | `48` | An older artifact, or a window line absent from it, means an own scan instead |
+| `min-release-age-days` | input | `3` | Minimum registry age of a version a pick introduces |
+| `trivy-version` | input | empty | Trivy version for manifest-level scans; empty means the version pinned in the engine |
+| `trivy-sha256` | input | empty | Checksum of the Trivy archive when `trivy-version` is not the engine pin |
+| `app-client-id` | input | none | Client ID of the GitHub App (not the App ID) |
+| `app-slug` | input | none | Slug of the App; its bot identity `<app-slug>[bot]` marks the fixer's own commits |
+| `app-private-key` | secret | none | Private key of the App |
+| `GPR_USERNAME`, `GPR_PASSWORD` | secrets | `github.actor` and the job `GITHUB_TOKEN` | Package registry read; set only for registries the workflow token cannot read |
+| `BASE_REGISTRY_USER`, `BASE_REGISTRY_PASSWORD` | secrets | none | Private base image registry; without them such images are left as is |
+
+To stop the backport in a repository, set `enabled = false` in the policy or disable the caller workflow.
 
 #### Dependabot
 

@@ -1,0 +1,177 @@
+# Security backport: per supported release line, up to two draft PRs (image lane and
+# dependency lane) from the development branch, each listing the CVE ids it closes.
+# Writes only sca-backport/** branches and PRs, with a GitHub App token minted inside the engine.
+# Caller permissions are read-only: contents, actions, checks, statuses, pull-requests, packages.
+# See the "SCA backport" section of README.md.
+name: Security backport
+
+on:
+  workflow_call:
+    inputs:
+      lines:
+        type: string
+        description: "Comma list of X.Y; a subset of the policy window, never an extension"
+        default: ""
+      force:
+        type: boolean
+        description: "On-demand run: act at once, skip the hash and schedule checks"
+        default: false
+      dry-run:
+        type: boolean
+        description: "Force dry run on; the dry_run setting of the policy is the other source"
+        default: false
+      dev-branch:
+        type: string
+        description: "Branch the picks come from"
+        default: development
+      scan-workflow:
+        type: string
+        description: "Workflow file of the daily scan whose artifact is the findings source"
+        default: sca-scan.yml
+      scan-artifact:
+        type: string
+        description: "Name of the scan artifact (report.json, schema 4)"
+        default: sca-report
+      scan-max-age-hours:
+        type: string
+        description: "Max age of the scan artifact; an older one, or a window line absent from it, means an own scan instead"
+        default: "48"
+      min-release-age-days:
+        type: string
+        description: "Minimum registry age of a version a pick introduces"
+        default: "3"
+      trivy-version:
+        type: string
+        description: "Trivy version for manifest-level scans (release tag, e.g. v0.75.0); empty means the version pinned in the engine"
+        default: ""
+      trivy-sha256:
+        type: string
+        description: "SHA-256 of the Trivy archive when trivy-version is not the engine pin; empty means the engine checksum"
+        default: ""
+      app-client-id:
+        type: string
+        description: "Client ID of the GitHub App (not the App ID)"
+        default: ""
+      app-slug:
+        type: string
+        description: "Slug of the GitHub App; its bot identity <app-slug>[bot] marks the fixer own commits"
+        default: ""
+    secrets:
+      app-private-key:
+        description: "Private key of the GitHub App"
+        required: false
+      GPR_USERNAME:
+        description: "Package registry user; empty means github.actor. Set only for registries the workflow token cannot read"
+        required: false
+      GPR_PASSWORD:
+        description: "Package registry password; empty means the job GITHUB_TOKEN (packages: read)"
+        required: false
+      BASE_REGISTRY_USER:
+        description: "User of the private base image registry; without it such images are left as is"
+        required: false
+      BASE_REGISTRY_PASSWORD:
+        description: "Password of the private base image registry"
+        required: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      statuses: read
+      pull-requests: read
+      packages: read
+    outputs:
+      matrix: ${{ steps.evaluate.outputs.matrix }}
+    steps:
+      - id: evaluate
+        uses: epam/ai-dial-sec-sca/actions/sca_backport@v0.13.0
+        with:
+          command: evaluate
+          lines: ${{ inputs.lines }}
+          force: ${{ inputs.force }}
+          dev-branch: ${{ inputs.dev-branch }}
+          scan-workflow: ${{ inputs.scan-workflow }}
+          scan-artifact: ${{ inputs.scan-artifact }}
+          scan-max-age-hours: ${{ inputs.scan-max-age-hours }}
+          app-slug: ${{ inputs.app-slug }}
+          output-dir: ${{ runner.temp }}/sca-backport-out
+          base-registry-user: ${{ secrets.BASE_REGISTRY_USER }}
+          base-registry-password: ${{ secrets.BASE_REGISTRY_PASSWORD }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: backport-evaluate
+          path: ${{ runner.temp }}/sca-backport-out
+          retention-days: 14
+          if-no-files-found: warn
+
+  line:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.matrix || '[]')[0] != null
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/sca_backport_line.yml
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      statuses: read
+      pull-requests: read
+      packages: read
+    with:
+      line: ${{ matrix.entry.line }}
+      toolchain: ${{ toJSON(matrix.entry.toolchain) }}
+      lines: ${{ inputs.lines }}
+      force: ${{ inputs.force }}
+      dry-run: ${{ inputs.dry-run }}
+      dev-branch: ${{ inputs.dev-branch }}
+      scan-workflow: ${{ inputs.scan-workflow }}
+      scan-artifact: ${{ inputs.scan-artifact }}
+      scan-max-age-hours: ${{ inputs.scan-max-age-hours }}
+      min-release-age-days: ${{ inputs.min-release-age-days }}
+      trivy-version: ${{ inputs.trivy-version }}
+      trivy-sha256: ${{ inputs.trivy-sha256 }}
+      app-client-id: ${{ inputs.app-client-id }}
+      app-slug: ${{ inputs.app-slug }}
+    secrets:
+      app-private-key: ${{ secrets.app-private-key }}
+      GPR_USERNAME: ${{ secrets.GPR_USERNAME }}
+      GPR_PASSWORD: ${{ secrets.GPR_PASSWORD }}
+      BASE_REGISTRY_USER: ${{ secrets.BASE_REGISTRY_USER }}
+      BASE_REGISTRY_PASSWORD: ${{ secrets.BASE_REGISTRY_PASSWORD }}
+
+  summary:
+    needs: [plan, line]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      statuses: read
+      pull-requests: read
+      packages: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: backport-*
+          path: ${{ runner.temp }}/sca-backport-in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: publish-*
+          path: ${{ runner.temp }}/sca-backport-in
+      - uses: epam/ai-dial-sec-sca/actions/sca_backport@v0.13.0
+        with:
+          command: summary
+          paths: ${{ runner.temp }}/sca-backport-in
+          output-dir: ${{ runner.temp }}/sca-backport-summary
+      - name: Red when a line job died before writing its artifact
+        if: always() && (needs.line.result == 'failure' || needs.line.result == 'cancelled')
+        run: |
+          echo "A line job failed before it wrote its result." >> "$GITHUB_STEP_SUMMARY"
+          exit 1
