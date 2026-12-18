@@ -1503,7 +1503,7 @@ A target status in the report can be `ok` (scanned), `failed` (not scanned, the 
 Prerequisites:
 
 - the daily [SCA scheduled scan](#sca-scheduled-scan) in the repository, whose `sca-report` artifact is the findings source;
-- the `dial-sca-fixer` GitHub App installed on the repository, with the organization variable `SCA_BACKPORT_APP_CLIENT_ID` and the organization secret `SCA_BACKPORT_APP_PRIVATE_KEY`;
+- the `dial-sca-fixer` GitHub App installed on the repository and the organization secret `SCA_BACKPORT_APP_PRIVATE_KEY` (its private key) available to it;
 - if a ruleset covers all branches, an exemption for `sca-backport/**`.
 
 Add the workflow to the default branch and pick a cron time that differs from other repositories:
@@ -1546,7 +1546,7 @@ jobs:
       force: ${{ inputs.force || false }}
       dry-run: ${{ inputs.dry-run || false }}
       app-slug: dial-sca-fixer
-      app-client-id: ${{ vars.SCA_BACKPORT_APP_CLIENT_ID }}
+      app-client-id: Iv23licOUkve0tkmg0XK # Client ID of dial-sca-fixer, not a secret
     secrets:
       app-private-key: ${{ secrets.SCA_BACKPORT_APP_PRIVATE_KEY }}
       GPR_USERNAME: ${{ secrets.GPR_USERNAME }}
