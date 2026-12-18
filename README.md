@@ -1498,7 +1498,7 @@ A target status in the report can be `ok` (scanned), `failed` (not scanned, the 
 
 #### SCA backport
 
-`sca_backport.yml` carries security fixes from the development branch to the supported release lines. Once a day it looks at each supported release line (`X.Y`) and opens up to two draft pull requests per line: an image lane (base image and OS packages) and a dependency lane (dependency updates). Each pull request lists the CVE ids it closes. The repository CI gates the pull requests and the code owners merge them. The workflow writes only `sca-backport/**` branches and their pull requests, using a GitHub App token; the caller permissions are read-only. The logic lives in [ai-dial-sec-sca](https://github.com/epam/ai-dial-sec-sca).
+`sca_backport.yml` carries security fixes from the development branch to the supported release lines. It runs daily and acts per lane only on need (a new fixable id, a closing development commit, a base digest change): critical findings go out at once, routine ones on the policy `schedule` weekday. Per supported release line (`X.Y`) it keeps up to two draft pull requests: an image lane (base image and OS packages) and a dependency lane (dependency updates). Each pull request lists the CVE ids it closes. The repository CI gates the pull requests and the code owners merge them. The workflow writes only `sca-backport/**` branches, their pull requests and labels, using a GitHub App token; the caller permissions are read-only. The logic lives in [ai-dial-sec-sca](https://github.com/epam/ai-dial-sec-sca).
 
 Prerequisites:
 
