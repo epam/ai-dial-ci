@@ -38,6 +38,9 @@
       - [Requirements](#requirements-4)
       - [PR Workflow](#pr-workflow-2)
       - [Release Workflow](#release-workflow-2)
+    - [SCA](#sca)
+      - [SCA scheduled scan](#sca-scheduled-scan)
+      - [SCA backport](#sca-backport)
     - [Others](#others)
       - [Validate PR title](#validate-pr-title)
       - [Deploy review environment](#deploy-review-environment)
@@ -47,9 +50,6 @@
       - [Cleanup untagged images in GHCR](#cleanup-untagged-images-in-ghcr)
       - [Trigger deployment of development environment in GitLab](#trigger-deployment-of-development-environment-in-gitlab)
       - [Trivy additional configuration](#trivy-additional-configuration)
-      - [SCA scheduled scan](#sca-scheduled-scan)
-        - [SCA scheduled scan results](#sca-scheduled-scan-results)
-      - [SCA backport](#sca-backport)
       - [Dependabot](#dependabot)
         - [Dependabot Pull Requests Automation](#dependabot-pull-requests-automation)
       - [Actions policy for `pull_request_target`](#actions-policy-for-pull_request_target)
@@ -1031,6 +1031,136 @@ jobs:
 > [!tip]
 > Also check [Docker Hub](#docker-hub) section
 
+### SCA
+
+Software Composition Analysis workflows (SCA) keep dependencies and container images free of known vulnerabilities. See trigger details (inputs, policy, results, internals) in [SCA guide](docs/SCA.md), and implementation details in [SCA implementation](https://github.com/epam/ai-dial-sec-sca) repository
+
+#### SCA scheduled scan
+
+Scans the default branch and the latest releases (source and images) for known vulnerabilities daily and publishes a report. It is a report, not a gate: findings never fail the run
+
+Add the workflow to the default branch of the repository. Run it [nightly](docs/SCA.md#schedule):
+
+`sca-scan.yml`
+
+```yml
+name: SCA Scan
+
+on:
+  schedule:
+    - cron: "17 1 * * *" # 01:17 UTC
+  workflow_dispatch:
+    inputs:
+      scan-tag:
+        description: "Scan only this git tag; empty = default branch and latest releases"
+        type: string
+        default: ""
+      force-image-scan:
+        description: "Run the OSV image scan on this run even if it is turned off"
+        type: boolean
+        default: false
+
+run-name: >-
+  SCA - ${{ github.event_name == 'schedule' && 'scheduled' || format('manual by {0}', github.triggering_actor) }}${{ inputs.scan-tag && format(' - tag {0}', inputs.scan-tag) || '' }}
+
+concurrency:
+  group: sca-scan
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  sca:
+    uses: epam/ai-dial-ci/.github/workflows/sca_scheduled.yml@<version>
+    with:
+      images: |
+        ${{ github.repository }}
+      scan-tag: ${{ inputs.scan-tag }}
+      force-image-scan: ${{ inputs.force-image-scan || false }}
+```
+
+Results will be visible in the workflow run summary and in `sca-report` artifact. See [scheduled scan guide](docs/SCA.md#scheduled-scan) for configuration and usage details
+
+#### SCA backport
+
+Carries security fixes from the `development` branch to the supported release lines as draft pull requests (one for the image, one for dependencies per release line)
+
+Prerequisites:
+
+- the [SCA scheduled scan](#sca-scheduled-scan) is set up in the repository
+- the `dial-sca-fixer` GitHub App is installed on the repository and the organization secret `SCA_BACKPORT_APP_PRIVATE_KEY` is available to it
+- the workflow pushes commits to `sca-backport/**` branches, ensure there's NO branch protection rule or ruleset (e.g. one with a wildcard pattern) applies to them, otherwise add a dedicated exclusion or a bypass
+
+Add the workflow to the default branch. Run it [nightly](docs/SCA.md#schedule), a few hours **after** the SCA scheduled scan, so it picks up a fresh `sca-report`
+
+`sca-backport.yml`
+
+```yml
+name: Security backport
+
+on:
+  schedule:
+    - cron: "47 3 * * *" # 03:47 UTC, 2.5 hours after the scan
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: "Comma list of release lines X.Y (narrows the window)"
+        default: ""
+      force:
+        description: "Act at once, skip the hash and schedule checks"
+        type: boolean
+        default: false
+      dry-run:
+        description: "Compute and verify, write nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  statuses: read
+  pull-requests: read
+  packages: read
+
+jobs:
+  backport:
+    uses: epam/ai-dial-ci/.github/workflows/sca_backport.yml@<version>
+    with:
+      lines: ${{ inputs.lines }}
+      force: ${{ inputs.force || false }}
+      dry-run: ${{ inputs.dry-run || false }}
+      app-slug: dial-sca-fixer
+      app-client-id: Iv23licOUkve0tkmg0XK # Client ID of dial-sca-fixer, not a secret
+    secrets:
+      app-private-key: ${{ secrets.SCA_BACKPORT_APP_PRIVATE_KEY }}
+      GPR_USERNAME: ${{ secrets.GPR_USERNAME }}
+      GPR_PASSWORD: ${{ secrets.GPR_PASSWORD }}
+      BASE_REGISTRY_USER: ${{ secrets.BASE_REGISTRY_USER }}
+      BASE_REGISTRY_PASSWORD: ${{ secrets.BASE_REGISTRY_PASSWORD }}
+```
+
+Create the policy file. It's recommended to start with `dry_run = true`: the run does everything except writing branches, pull requests and labels.
+
+`.github/sca-backport.toml`
+
+```toml
+enabled = true      # Required; if false or missing, the workflow does nothing
+dry_run = true      # Do not commit, create PRs, labels, etc
+schedule = "mon"    # Weekday (UTC) of the routine run
+```
+
+Add SCA policy file and SCA workflows to `CODEOWNERS`, so that nobody changes them without review:
+
+```text
+/.github/sca-backport.toml  @OWNER_TEAM
+/.github/workflows/sca-backport.yml  @OWNER_TEAM
+```
+
+See [backport guide](docs/SCA.md#backport) for how it works, inputs and secrets, the full policy file example, and how to disable it
+
 ### Others
 
 #### Validate PR title
@@ -1404,207 +1534,6 @@ db:
 misconfiguration:
   checks-bundle-repository: mirror.gcr.io/aquasec/trivy-checks:1
 ```
-
-#### SCA scheduled scan
-
-`sca_scheduled.yml` scans a repository for known vulnerabilities in its dependencies and images and publishes a report. It is a report, not a gate: findings never fail the run, only a target that could not be scanned does. The scan logic lives in [ai-dial-sec-sca](https://github.com/epam/ai-dial-sec-sca).
-
-What is scanned:
-
-- the default branch: source and the `development` tag of each image;
-- the latest releases: the newest patch of each of the last `release-lines` minor versions (2 by default) and a newer release candidate, if there is one. Source at the git tag and the image with the same tag.
-
-[Trivy](https://trivy.dev/) scans every target; the packages it finds and the OS packages of the images are also checked against [OSV](https://osv.dev/). Nothing is filtered: all severities, unfixed vulnerabilities and dev dependencies are reported. Gradle projects get lockfiles generated during the scan.
-
-Add the workflow to the default branch of the repository and pick a cron time that differs from other repositories:
-
-`sca-scan.yml`
-
-```yml
-name: SCA Scan
-
-on:
-  schedule:
-    - cron: "17 4 * * *"
-  workflow_dispatch:
-    inputs:
-      scan-tag:
-        description: "Scan only this git tag; empty = default branch and latest releases"
-        type: string
-        default: ""
-      force-image-scan:
-        description: "Run the OSV image scan on this run even if it is turned off"
-        type: boolean
-        default: false
-
-run-name: >-
-  SCA - ${{ github.event_name == 'schedule' && 'scheduled' || format('manual by {0}', github.triggering_actor) }}${{ inputs.scan-tag && format(' - tag {0}', inputs.scan-tag) || '' }}
-
-concurrency:
-  group: sca-scan
-  cancel-in-progress: false
-
-permissions:
-  contents: read
-  packages: read
-
-jobs:
-  sca:
-    uses: epam/ai-dial-ci/.github/workflows/sca_scheduled.yml@<version>
-    with:
-      images: |
-        ${{ github.repository }}
-      scan-tag: ${{ inputs.scan-tag }}
-      force-image-scan: ${{ inputs.force-image-scan || false }}
-```
-
-No secrets are needed: `GITHUB_TOKEN` is used to read the repository and its releases and to pull images from GHCR.
-
-Inputs:
-
-| Input                      | Type    | Default                      | Description                                                                           |
-| -------------------------- | ------- | ---------------------------- | ------------------------------------------------------------------------------------- |
-| `images`                   | string  | `""`                         | Image names without registry, one per line. Empty: source only                        |
-| `registry`                 | string  | `ghcr.io`                    | Registry of the images. Only `ghcr.io` is accessed with a login                       |
-| `repository`               | string  | calling repository           | Repository to scan (`owner/name`), e.g. when the workflow runs in a fork              |
-| `release-lines`            | number  | `2`                          | How many latest minor versions to scan                                                |
-| `osv-image-scan`           | boolean | `true`                       | OSV scan of the image OS packages. Turn off if the image does not fit the runner disk |
-| `scan-tag`                 | string  | `""`                         | Manual run: scan only this git tag                                                    |
-| `force-image-scan`         | boolean | `false`                      | Manual run: run the OSV image scan even if `osv-image-scan` is off                    |
-| `java-version`             | string  | `21`                         | Deprecated, no effect (a non-default value prints a warning). See below               |
-| `java-distribution`        | string  | `temurin`                    | Deprecated, no effect (a non-default value prints a warning). See below               |
-| `trivy-version`            | string  | `v0.75.0`                    | Trivy version                                                                         |
-| `trivy-db-repository`      | string  | mirrors of `trivy-db:2`      | Trivy DB repositories, comma-separated                                                |
-| `trivy-java-db-repository` | string  | mirrors of `trivy-java-db:1` | Trivy Java DB repositories, comma-separated                                           |
-| `retention-days`           | number  | `90`                         | Retention of the `sca-report` artifact                                                |
-| `runs-on`                  | string  | `["ubuntu-24.04"]`           | JSON list of runner labels. The runner needs docker for the image scan                |
-
-Gradle projects: Temurin 11, 17, 21 and 25 are installed, and for every scanned ref the lockfile step of the engine picks the newest of them that the Gradle of the ref's wrapper can run on. A repository that needs a specific Gradle JVM declares it in `gradle/gradle-daemon-jvm.properties`. A ref without a parseable wrapper Gradle version fails with that reason.
-
-To keep paths that are not shipped (tests, examples) out of the scan, list them in `trivy.yaml` in the repository root:
-
-```yml
-scan:
-  skip-dirs:
-    - test
-    - docs/examples
-```
-
-##### SCA scheduled scan results
-
-To find the results, open the repository's **Actions** tab, select the **SCA Scan** workflow and open a run. The run summary opens with two tables, one row per branch or tag: the unique vulnerabilities by severity and the vulnerable packages to update, each with how many have a fix. Below are the packages per version with the fixed versions, the dependency chain and where each was seen (source or image), collapsed. The `sca-report` artifact contains the same summary, `report.json` for tools and the raw scanner reports.
-
-A target status in the report can be `ok` (scanned), `failed` (not scanned, the reason is shown, the run fails) or `not_applicable` (nothing to scan, e.g. the image has no such tag). To retry failed targets, use "Re-run failed jobs".
-
-#### SCA backport
-
-`sca_backport.yml` carries security fixes from the development branch to the supported release lines. It runs daily and acts per lane only on need (a new fixable id, a closing development commit, a base digest change): critical findings go out at once, routine ones on the policy `schedule` weekday. Per supported release line (`X.Y`) it keeps up to two draft pull requests: an image lane (base image and OS packages) and a dependency lane (dependency updates). Each pull request lists the CVE ids it closes. The repository CI gates the pull requests and the code owners merge them. The workflow writes only `sca-backport/**` branches, their pull requests and labels, using a GitHub App token; the caller permissions are read-only. The logic lives in [ai-dial-sec-sca](https://github.com/epam/ai-dial-sec-sca).
-
-Prerequisites:
-
-- the daily [SCA scheduled scan](#sca-scheduled-scan) in the repository, whose `sca-report` artifact is the findings source;
-- the `dial-sca-fixer` GitHub App installed on the repository and the organization secret `SCA_BACKPORT_APP_PRIVATE_KEY` (its private key) available to it;
-- if a ruleset covers all branches, an exemption for `sca-backport/**`.
-
-Add the workflow to the default branch and pick a cron time that differs from other repositories:
-
-`sca-backport.yml`
-
-```yml
-name: Security backport
-
-on:
-  schedule:
-    - cron: "17 4 * * *"
-  workflow_dispatch:
-    inputs:
-      lines:
-        description: "Comma list of release lines X.Y (narrows the window)"
-        default: ""
-      force:
-        description: "Act at once, skip the hash and schedule checks"
-        type: boolean
-        default: false
-      dry-run:
-        description: "Compute and verify, write nothing"
-        type: boolean
-        default: false
-
-permissions:
-  contents: read
-  actions: read
-  checks: read
-  statuses: read
-  pull-requests: read
-  packages: read
-
-jobs:
-  backport:
-    uses: epam/ai-dial-ci/.github/workflows/sca_backport.yml@<version>
-    with:
-      lines: ${{ inputs.lines }}
-      force: ${{ inputs.force || false }}
-      dry-run: ${{ inputs.dry-run || false }}
-      app-slug: dial-sca-fixer
-      app-client-id: Iv23licOUkve0tkmg0XK # Client ID of dial-sca-fixer, not a secret
-    secrets:
-      app-private-key: ${{ secrets.SCA_BACKPORT_APP_PRIVATE_KEY }}
-      GPR_USERNAME: ${{ secrets.GPR_USERNAME }}
-      GPR_PASSWORD: ${{ secrets.GPR_PASSWORD }}
-      BASE_REGISTRY_USER: ${{ secrets.BASE_REGISTRY_USER }}
-      BASE_REGISTRY_PASSWORD: ${{ secrets.BASE_REGISTRY_PASSWORD }}
-```
-
-The policy lives in `.github/sca-backport.toml`. Start with `dry_run = true`: the run does everything except writing branches, pull requests and labels.
-
-`.github/sca-backport.toml`
-
-```toml
-# .github/sca-backport.toml: policy of the security backport (reviewed by CODEOWNERS)
-enabled = true      # false or absent: the repo is not touched
-dry_run = true      # first runs: everything except branch, PR and label writes
-schedule = "mon"    # weekday (UTC) of the routine run
-
-# allowed_registries = ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"]
-# base_registry = "registry.example.com"
-
-# [lines."1.2"]
-# eol = 2027-06-30
-# exclude = false
-# [lines."1.2".toolchain]
-# node = "20"
-```
-
-Make the policy and the caller workflow owned by the team, so that nobody changes them without review:
-
-`CODEOWNERS`
-
-```text
-/.github/sca-backport.toml  @OWNER_TEAM
-/.github/workflows/sca-backport.yml  @OWNER_TEAM
-```
-
-Inputs and secrets of `sca_backport.yml`:
-
-| Name | Kind | Default | Description |
-|------|------|---------|-------------|
-| `lines` | input | the policy window | Comma list of `X.Y`; a subset of the window, never an extension |
-| `force` | input | `false` | On-demand run: act at once, skip the hash and schedule checks |
-| `dry-run` | input | `false` | Can only force a dry run on; `dry_run` in the policy is the other source |
-| `dev-branch` | input | `development` | Branch the picks come from |
-| `scan-workflow` | input | `sca-scan.yml` | Workflow file of the daily scan whose artifact is the findings source |
-| `scan-artifact` | input | `sca-report` | Artifact name (`report.json`, schema 4) |
-| `scan-max-age-hours` | input | `48` | An older artifact, or a window line absent from it, means an own scan instead |
-| `min-release-age-days` | input | `3` | Minimum registry age of a version a pick introduces |
-| `trivy-version` | input | empty | Trivy version for manifest-level scans; empty means the version pinned in the engine |
-| `trivy-sha256` | input | empty | Checksum of the Trivy archive when `trivy-version` is not the engine pin |
-| `app-client-id` | input | none | Client ID of the GitHub App (not the App ID) |
-| `app-slug` | input | none | Slug of the App; its bot identity `<app-slug>[bot]` marks the fixer's own commits |
-| `app-private-key` | secret | none | Private key of the App |
-| `GPR_USERNAME`, `GPR_PASSWORD` | secrets | `github.actor` and the job `GITHUB_TOKEN` | Package registry read; set only for registries the workflow token cannot read |
-| `BASE_REGISTRY_USER`, `BASE_REGISTRY_PASSWORD` | secrets | none | Private base image registry; without them such images are left as is |
-
-To stop the backport in a repository, set `enabled = false` in the policy or disable the caller workflow.
 
 #### Dependabot
 
