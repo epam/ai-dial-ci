@@ -221,6 +221,8 @@ jobs:
     permissions:
       contents: read
       security-events: write # upload Trivy SARIF
+    env:
+      BYPASS_TRIVY: ${{ inputs.trivy-bypassed }} # HACK: there's a bug so `inputs` in `continue-on-error` of composite action steps resolve to the action's inputs: https://github.com/actions/runner/issues/2418
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -305,7 +307,7 @@ jobs:
           scanners: ${{ inputs.trivy-scanners }}
         env:
           TRIVY_DISABLE_VEX_NOTICE: true
-        continue-on-error: ${{ inputs.trivy-bypassed }}
+        continue-on-error: ${{ env.BYPASS_TRIVY == 'true' }}
       - name: Generate Trivy report (SARIF)
         id: trivy-generate-sarif
         # Do not generate SARIF reports on private repos - GitHub Advanced Security is not enabled
@@ -324,7 +326,7 @@ jobs:
         with:
           sarif_file: trivy-results.sarif
           category: trivy-${{ needs.plan.outputs.key }}-${{ matrix.pair }}
-        continue-on-error: ${{ inputs.trivy-bypassed }}
+        continue-on-error: ${{ env.BYPASS_TRIVY == 'true' }}
       - name: Generate Trivy report (Table, must fail on findings)
         if: ${{ steps.trivy.outcome == 'success' }}
         shell: bash
