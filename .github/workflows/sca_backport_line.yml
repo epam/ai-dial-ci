@@ -96,7 +96,7 @@ jobs:
       go: ${{ steps.run.outputs.go }}
     steps:
       - id: run
-        uses: epam/ai-dial-sec-sca/actions/sca_backport@v0.13.0
+        uses: epam/ai-dial-sec-sca/actions/sca_backport@v0.14.0
         with:
           command: run
           line: ${{ inputs.line }}
@@ -142,7 +142,7 @@ jobs:
           name: backport-release-${{ inputs.line }}
           path: ${{ runner.temp }}/sca-backport-in
       - id: publish
-        uses: epam/ai-dial-sec-sca/actions/sca_backport_publish@v0.13.0
+        uses: epam/ai-dial-sec-sca/actions/sca_backport_publish@v0.14.0
         with:
           artifact-dir: ${{ runner.temp }}/sca-backport-in
           line: ${{ inputs.line }}
